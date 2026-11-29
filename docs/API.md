@@ -103,8 +103,13 @@ checks run next; cooldown admission follows successful checks. Override
 default forwards the original exception to Client's error handling.
 
 `get_command(name_or_alias)` returns an optional CommandInfo metadata snapshot;
-`help_text(name = {})` formats usage/aliases/descriptions. `add_help_command()`
-registers opt-in, paginated help. `reset_cooldown(name, context)` clears one bucket.
+`help_text(name = {})` formats trusted application-side metadata.
+`BotOptions::help` defaults to `HelpOptions{}`, which registers paginated
+prefix help. Set it to `std::nullopt` to disable it or supply a name and provider.
+`add_help_command()` explicitly registers help and replaces the implicit default.
+`add_help_command(name, shared_ptr<HelpCommand>)` registers a custom provider
+with visibility, rendering, sending and error hooks.
+`reset_cooldown(name, context)` clears one bucket.
 See the [command guide](COMMANDS.md) for converters, error classes, cooldown scopes,
 capacity bounds and complete examples.
 

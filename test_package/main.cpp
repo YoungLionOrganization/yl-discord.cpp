@@ -80,6 +80,14 @@ int main() {
             << " connected=" << listener.connected() << '\n';
         return 1;
     }
+    Message help;
+    help.channel_id = Snowflake{42};
+    help.content = "!help";
+    bot.dispatch(std::move(help));
+    bot.run();
+    if (transport->sent().size() != 3 || !transport->sent().back().content.starts_with("Commands:")) {
+        std::cerr << "Installed automatic help failed\n"; return 1;
+    }
     // Cancellation must also be recognized when its Asio category originated in a DLL.
     Client cancelled;
     cancelled.rest().authenticate("package-fixture-credential");

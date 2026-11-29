@@ -125,42 +125,64 @@ unrecognized errors instead of hiding them.
 `help_text()` lists visible commands in name order; `help_text(name_or_alias)`
 includes its usage, description and aliases. A hidden command is omitted from the
 list but still has directly requested help. Help does not execute checks and is
-not an access-control boundary.
+intended for application-side metadata access. Use the registered help command
+for user-facing discovery.
 
-Call `add_help_command()` to register `!help` / `!help command`. It is opt-in, so
-applications can keep their own help implementation. Name collisions are rejected
-normally. Built-in help splits long text into at most 1900 bytes per message,
+On the development branch, `Bot` registers `!help` and `!help command` by default.
+Both use the configured prefix. Set `BotOptions::help` to `std::nullopt`
+to disable registration or use `HelpOptions{.name = "guide"}` to rename it.
+On v0.4.1, call `add_help_command()` to enable built-in help.
+
+Registered help excludes hidden commands and commands with
+per-command checks from both the list and direct lookups, including alias lookups.
+A missing or excluded command gets the same `Unknown command.` response. Looking
+up a command never runs its checks or reads or consumes its cooldown. Global
+checks still apply to the help invocation itself.
+
+Built-in help splits long text into at most 1900 bytes per message,
 preserving UTF-8 boundaries for valid text. It uses the same transport, mention
 defaults and rate-limit queue as other sends. A custom transport must enforce
 its own mention policy if needed.
 
 ### Customize help
 
-`add_help_command("guide")` changes the command name, and descriptions/usages/
-aliases come from each command's registration metadata. It still uses the built-in
-text formatter; `help_text()` is not a virtual formatting hook and there is no
-HelpCommand/provider class yet. Help is not registered automatically by Bot's
-constructor.
-
-For fully custom text or embeds, register your own command. Remove the built-in
-one first if it was already enabled:
+Subclass `HelpCommand` and configure a shared instance when constructing the bot.
+This formatter uses the default detail view and shortens the list:
 
 ```cpp
-(void)bot.remove_command("help");
-bot.command("help", [](Context ctx) -> task<> {
-    Embed embed;
-    embed.title = "Bot help";
-    embed.description = "Use !ping to check the bot.";
-    MessageOptions response;
-    response.embeds.push_back(std::move(embed));
-    co_await ctx.reply(std::move(response));
-}, {.description = "Show custom help"});
+class ShortHelp final : public HelpCommand {
+public:
+    std::string render(const Context& context, const HelpRequest& request) const override {
+        if (request.single_command) return HelpCommand::render(context, request);
+        std::string text = "Try one of these commands:";
+        for (const auto& command : request.commands) text += "\n" + request.prefix + command.name;
+        return text;
+    }
+};
+
+Bot bot{BotOptions{.help = HelpOptions{"guide", std::make_shared<ShortHelp>()}}};
 ```
 
-Use `command_names()`, `get_command()` or `help_text()` for generated metadata in
-your own renderer. A custom renderer must handle its own pagination/limits and
-visibility policy. A button/select-based help UI needs the planned component
-layer; it is not available merely by replacing the prefix help callback.
+`visible(context, command)` can narrow the available commands further.
+`render(context, request)` receives a sorted metadata snapshot for a list, or
+zero or one matching entries for a detail request. Both hooks are synchronous.
+Override `send(Context, std::string)` for replies or embeds. In that case the
+provider handles its own payload limits and pagination. The default sender
+paginates any text returned by a custom renderer.
+
+`on_error(Context, std::exception_ptr)` handles failures from help argument
+count validation or its hooks. The default rethrows for `Bot::on_command_error`.
+Command parsing and global checks use the normal command error path.
+Existing `add_help_command()` calls replace the implicit default. A legacy
+`add_help_command("guide")` registers `guide` and removes the implicit `help`
+after successful registration. An existing command or alias named `help`
+can also take that slot, including when registered by a Cog. An explicitly
+registered help command, a renamed default, or help with a custom provider uses
+the usual duplicate-name checks. To replace one under the same name, remove it
+with `remove_command(name)` and add the new provider. An invocation already
+running retains its original provider.
+Rebuild consumers when updating to this API because the layout of `BotOptions` changed.
+The [offline class bot](../examples/class_bot.cpp) shows custom help alongside a Cog.
 
 ## Cog removal
 

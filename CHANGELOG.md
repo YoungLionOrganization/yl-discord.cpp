@@ -2,8 +2,15 @@
 
 Versions follow [MAJOR.MINOR.PATCH](docs/VERSIONING.md).
 
-## [Unreleased] — planning and verification tooling
+## [Unreleased]
 
+- Add a prefix `HelpCommand` provider with customizable visibility,
+  rendering, delivery and error handling.
+- Register prefix help automatically on `Bot`. Configure its name or provider
+  with `BotOptions::help` or disable it with `std::nullopt`. Existing manual
+  registrations can take the place of the implicit default.
+- Exclude hidden and checked commands from registered prefix help, including
+  direct alias lookups. Help discovery leaves command checks and cooldowns untouched.
 - Replace the broad roadmap with 35 workstreams, 215 scope tasks, dependencies
   and explicit acceptance/failure criteria across the open-ended 0.x series.
 - Record official Discord resource/component/protocol and discord.py public-API
@@ -11,9 +18,6 @@ Versions follow [MAJOR.MINOR.PATCH](docs/VERSIONING.md).
 - Add a matching Mermaid view, root roadmap entry point and research register.
 - Add offline source-CI coverage checks, focused audit tests and an explicit
   read-only upstream drift comparison command.
-
-These changes expand planning/tooling; they do not add the planned Discord APIs
-to the shipped v0.4.1 library.
 
 ## [0.4.1] - 2026-11-04
 

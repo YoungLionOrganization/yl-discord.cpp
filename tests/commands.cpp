@@ -259,6 +259,78 @@ void lookup_precedes_argument_parsing_and_preserves_error_identity() {
     CHECK(bot.errors.size() == 2 && messages == 8);
 }
 
+void default_help_registers_and_dispatches_with_the_bot_prefix() {
+    Bot network_bot;
+    CHECK(network_bot.command_names() == std::vector<std::string>{"help"});
+    auto transport = std::make_shared<testing::MemoryTransport>();
+    RecordingBot bot{transport, {.command_prefix = "?"}};
+    bot.command("ping", [](Context) -> task<> { co_return; });
+    bot.invoke(incoming("?help ping"));
+    CHECK(transport->sent().size() == 1 && transport->sent().back().content == "?ping");
+    CHECK(bot.remove_command("help"));
+    bot.invoke(incoming("?help"));
+    CHECK(transport->sent().size() == 1);
+}
+
+class BriefHelp final : public HelpCommand {
+public:
+    std::string render(const Context&, const HelpRequest&) const override { return "Brief help"; }
+};
+
+void automatic_help_can_be_disabled_named_and_customized() {
+    auto disabled_transport = std::make_shared<testing::MemoryTransport>();
+    RecordingBot disabled{disabled_transport, {.help = std::nullopt}};
+    disabled.invoke(incoming("!help"));
+    CHECK(disabled.command_names().empty() && disabled_transport->sent().empty());
+    disabled.add_help_command();
+    CHECK(disabled.get_command("help").has_value());
+
+    auto transport = std::make_shared<testing::MemoryTransport>();
+    RecordingBot named{transport, {.help = HelpOptions{"guide", std::make_shared<BriefHelp>()}}};
+    named.invoke(incoming("!help"));
+    CHECK(!named.get_command("help") && transport->sent().empty());
+    named.invoke(incoming("!guide"));
+    CHECK(transport->sent().back().content == "Brief help");
+    auto noop = [](Context) -> task<> { co_return; };
+    throws<std::invalid_argument>([&] { named.command("test", noop, {.aliases = {"guide"}}); });
+    throws<std::invalid_argument>([&] { RecordingBot invalid{transport, {.help = HelpOptions{"bad name"}}}; });
+
+    RecordingBot configured_default{transport, {.help = HelpOptions{.provider = std::make_shared<BriefHelp>()}}};
+    throws<std::invalid_argument>([&] { configured_default.add_help_command(); });
+    configured_default.invoke(incoming("!help"));
+    CHECK(transport->sent().back().content == "Brief help");
+}
+
+void legacy_registrations_can_replace_implicit_help() {
+    auto transport = std::make_shared<testing::MemoryTransport>();
+    auto manual = [](Context context) -> task<> { co_await context.send("Existing help"); };
+
+    RecordingBot named{transport};
+    named.command("occupied", manual);
+    throws<std::invalid_argument>([&] { named.add_help_command("occupied"); });
+    CHECK(named.get_command("help").has_value());
+    named.add_help_command("guide");
+    CHECK(!named.get_command("help") && named.get_command("guide").has_value());
+    named.invoke(incoming("!guide occupied"));
+    CHECK(transport->sent().back().content == "!occupied");
+
+    RecordingBot exact{transport};
+    exact.command("help", manual);
+    exact.invoke(incoming("!help"));
+    CHECK(transport->sent().back().content == "Existing help");
+    throws<std::invalid_argument>([&] { exact.add_help_command(); });
+
+    RecordingBot alias{transport};
+    alias.command("occupied", manual);
+    throws<std::invalid_argument>([&] { alias.command("guide", manual, {.aliases = {"help", "occupied"}}); });
+    CHECK(alias.get_command("help")->name == "help" && !alias.get_command("guide"));
+    alias.command("guide", manual, {.aliases = {"help", "commands"}});
+    CHECK(alias.get_command("help")->name == "guide");
+    alias.invoke(incoming("!help"));
+    CHECK(transport->sent().back().content == "Existing help");
+    CHECK(alias.remove_command("commands") && !alias.get_command("help"));
+}
+
 void help_uses_metadata_and_paginates_utf8() {
     auto transport = std::make_shared<testing::MemoryTransport>();
     RecordingBot bot{transport};
@@ -289,6 +361,89 @@ void help_uses_metadata_and_paginates_utf8() {
     throws<std::invalid_argument>([&] { bot.add_help_command(); });
 }
 
+void help_hides_private_commands_without_using_admission() {
+    auto transport = std::make_shared<testing::MemoryTransport>();
+    RecordingBot bot{transport};
+    int checks = 0, calls = 0;
+    auto noop = [](Context) -> task<> { co_return; };
+    bot.command("secret", noop, {.aliases = {"hidden"}, .hidden = true});
+    bot.command("restricted", noop, {.aliases = {"private"}, .checks = {
+        [&](Context) -> task<bool> { ++checks; co_return true; }
+    }});
+    bot.command("limited", [&](Context) -> task<> { ++calls; co_return; },
+                {.aliases = {"public"}, .cooldown = Cooldown{1, 1h}});
+    bot.add_help_command();
+    bot.invoke(incoming("!help"));
+    const auto& listing = transport->sent().back().content;
+    CHECK(listing.find("!limited") != std::string::npos);
+    CHECK(listing.find("!secret") == std::string::npos);
+    CHECK(listing.find("!restricted") == std::string::npos);
+    for (const auto query : {"!help secret", "!help hidden", "!help restricted", "!help private", "!help missing"}) {
+        bot.invoke(incoming(query));
+        CHECK(transport->sent().back().content == "Unknown command.");
+    }
+    bot.invoke(incoming("!help public"));
+    CHECK(transport->sent().back().content == "!limited\nAliases: !public");
+    bot.invoke(incoming("!limited"));
+    CHECK(checks == 0 && calls == 1 && bot.errors.empty());
+    bot.invoke(incoming("!help limited"));
+    CHECK(transport->sent().back().content.starts_with("!limited"));
+    bot.invoke(incoming("!limited"));
+    bot.last_error<CommandOnCooldown>();
+}
+
+class CustomHelp final : public HelpCommand {
+public:
+    CustomHelp(Bot& bot, bool& resumed) : bot_(bot), resumed_(resumed) {}
+
+    bool visible(const Context& context, const CommandInfo& command) const override {
+        return command.name != "staff" || context.message.author.id == Snowflake{8};
+    }
+
+    std::string render(const Context&, const HelpRequest& request) const override {
+        std::string rendered = request.prefix;
+        for (const auto& command : request.commands) rendered += " " + command.name;
+        return rendered;
+    }
+
+    task<> send(Context context, std::string text) override {
+        CHECK(bot_.remove_command("guide"));
+        bot_.add_help_command("guide");
+        co_await sleep_for(1ms);
+        resumed_ = true;
+        co_await context.reply(std::move(text));
+    }
+
+    task<> on_error(Context context, std::exception_ptr error) override {
+        throws<TooManyArguments>([&] { std::rethrow_exception(error); });
+        co_await context.reply("One command at a time.");
+    }
+
+private:
+    Bot& bot_;
+    bool& resumed_;
+};
+
+void custom_help_survives_replacement_and_handles_errors() {
+    auto transport = std::make_shared<testing::MemoryTransport>();
+    RecordingBot bot{transport, {.command_prefix = "?"}};
+    auto noop = [](Context) -> task<> { co_return; };
+    bot.command("staff", noop);
+    bot.command("hello", noop);
+    throws<std::invalid_argument>([&] { bot.add_help_command("guide", {}); });
+    bool resumed = false;
+    auto help = std::make_shared<CustomHelp>(bot, resumed);
+    std::weak_ptr<CustomHelp> owner = help;
+    bot.add_help_command("guide", std::move(help));
+    bot.invoke(incoming("?guide too many"));
+    CHECK(transport->sent().back().content == "One command at a time." && bot.errors.empty());
+    bot.invoke(incoming("?guide"));
+    CHECK(resumed && owner.expired() && bot.errors.empty());
+    CHECK(transport->sent().back().content == "? guide hello");
+    bot.invoke(incoming("?guide staff"));
+    CHECK(transport->sent().back().content == "?staff");
+}
+
 class UnloadingCog : public Cog {
 public:
     UnloadingCog(Bot& bot, bool& destroyed) : bot_(bot), destroyed_(destroyed) {}
@@ -296,7 +451,7 @@ public:
     std::vector<Command> commands() override {
         return {{"first", [this](Context ctx) -> task<> {
             CHECK(bot_.remove_cog(owner.lock()));
-            CHECK(bot_.command_names().empty());
+            CHECK(bot_.command_names() == std::vector<std::string>{"help"});
             co_await sleep_for(1ms);
             CHECK(!destroyed_);
             co_await ctx.reply("retained");
@@ -330,7 +485,12 @@ int main() {
         {"concurrent cooldown admission", concurrent_invocations_cannot_bypass_cooldowns},
         {"command error hook suspension and failure", command_error_hooks_can_await_and_fail_without_recursion},
         {"lookup and parser error identity", lookup_precedes_argument_parsing_and_preserves_error_identity},
+        {"automatic default help", default_help_registers_and_dispatches_with_the_bot_prefix},
+        {"automatic help configuration", automatic_help_can_be_disabled_named_and_customized},
+        {"legacy help registration compatibility", legacy_registrations_can_replace_implicit_help},
         {"help metadata and UTF-8 pagination", help_uses_metadata_and_paginates_utf8},
+        {"help visibility and admission", help_hides_private_commands_without_using_admission},
+        {"custom help ownership and errors", custom_help_survives_replacement_and_handles_errors},
         {"Cog unload ownership", cog_unload_retains_inflight_captures}
     };
     int failures = 0;

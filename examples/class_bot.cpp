@@ -20,6 +20,16 @@ private:
     int greetings_ = 0;
 };
 
+class ShortHelp final : public HelpCommand {
+public:
+    std::string render(const Context& context, const HelpRequest& request) const override {
+        if (request.single_command) return HelpCommand::render(context, request);
+        std::string text = "Try one of these commands:";
+        for (const auto& command : request.commands) text += "\n" + request.prefix + command.name;
+        return text;
+    }
+};
+
 class MyBot final : public Bot {
 public:
     using Bot::Bot;
@@ -47,7 +57,7 @@ public:
 
 int main() {
     auto transport = std::make_shared<testing::MemoryTransport>();
-    MyBot bot{transport};
+    MyBot bot{transport, {.help = HelpOptions{"guide", std::make_shared<ShortHelp>()}}};
     bot.add_cog(std::make_shared<Greetings>());
     bot.dispatch(Ready{User{Snowflake{1}, "example-bot", true}});
     Message message;
@@ -55,6 +65,8 @@ int main() {
     message.channel_id = Snowflake{42};
     message.author = User{Snowflake{7}, "developer", false};
     message.content = "!hi";
+    bot.dispatch(message);
+    message.content = "!guide";
     bot.dispatch(std::move(message));
     bot.run();
     for (const auto& sent : transport->sent()) {
