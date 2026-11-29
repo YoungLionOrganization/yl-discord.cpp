@@ -75,13 +75,13 @@ Outgoing messages disable automatic mentions. Repeated Gateway sequences are
 ignored. Uncertain POST failures are not retried automatically. See the
 [API reference](docs/API.md) for ownership, lifecycle and supported scope.
 
-Commands can bind parameters directly:
+Commands can bind parameters directly. On the development branch, `Bot` registers
+`!help` and `!help add` is available after the command below is registered.
 
 ```cpp
 bot.command<int, int>("add", [](Context ctx, int a, int b) -> task<> {
     co_await ctx.reply(std::to_string(static_cast<long long>(a) + b));
 }, {.description = "Add two integers"});
-bot.add_help_command(); // !help and !help add
 ```
 
 See [the command guide](docs/COMMANDS.md) for checks, cooldowns, custom converters,

@@ -116,10 +116,16 @@ public:
     [[nodiscard]] virtual std::vector<Command> commands() = 0;
 };
 
+struct HelpOptions {
+    std::string name = "help";
+    std::shared_ptr<HelpCommand> provider; ///< Empty uses the default provider.
+};
+
 struct BotOptions {
     std::string command_prefix = "!";
     Intents intents = Intents::defaults();
     ConnectionOptions connection;
+    std::optional<HelpOptions> help = HelpOptions{}; ///< Set to std::nullopt to disable automatic help.
 };
 
 /// @brief Async Client with prefix commands, aliases and owned Cog callbacks.
@@ -149,7 +155,9 @@ protected:
 
 private:
     struct Entry;
-    void register_command(Command command, std::shared_ptr<Cog> owner = {});
+    void configure_commands(std::optional<HelpOptions> help);
+    void register_command(Command command, std::shared_ptr<Cog> owner = {}, bool implicit_help = false);
+    void register_help_command(std::string name, std::shared_ptr<HelpCommand> provider, bool implicit_help);
     task<> process_commands(Message message);
     [[nodiscard]] HelpRequest make_help_request(std::string_view name, bool public_only) const;
     std::string prefix_;

@@ -44,8 +44,9 @@ Typed embeds are also distinct from Components V2 layout messages.
 
 ## Help customization and ergonomics
 
-The unreleased development API adds a `HelpCommand` provider for opt-in prefix
-help. It supports custom visibility, rendering, delivery and error handling.
+The unreleased development API registers prefix help by default, with options
+to disable it, rename it or supply a `HelpCommand` provider. Providers can
+customize visibility, rendering, delivery and error handling.
 See the [command guide](COMMANDS.md#help-and-metadata).
 
 The current API provides a short coroutine/class-based path for small prefix and

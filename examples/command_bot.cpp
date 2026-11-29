@@ -23,7 +23,6 @@ public:
         }, {.description = "Repeat quoted text up to three times"});
         command("private", [](Context ctx) -> task<> { co_await ctx.send("Hello in DMs!"); },
             {.checks = {checks::dm_only()}});
-        add_help_command();
     }
 
     task<> on_command_error(Context context, std::exception_ptr error) override {

@@ -205,6 +205,15 @@
           "examples/class_bot.cpp",
           "tests/commands.cpp"
         ],
+        "W07.2": [
+          "include/yl/discord/commands.hpp",
+          "src/commands.cpp",
+          "examples/command_bot.cpp",
+          "examples/class_bot.cpp",
+          "tests/commands.cpp",
+          "tests/core.cpp",
+          "test_package/main.cpp"
+        ],
         "W07.5": [
           "src/commands.cpp",
           "docs/COMMANDS.md",

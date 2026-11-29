@@ -128,9 +128,12 @@ list but still has directly requested help. Help does not execute checks and is
 intended for application-side metadata access. Use the registered help command
 for user-facing discovery.
 
-Call `add_help_command()` to register `!help` / `!help command`. It is opt-in, so
-applications can keep their own help implementation. Name collisions are rejected
-normally. The registered help command excludes hidden commands and commands with
+On the development branch, `Bot` registers `!help` and `!help command` by default.
+Both use the configured prefix. Set `BotOptions::help` to `std::nullopt`
+to disable registration or use `HelpOptions{.name = "guide"}` to rename it.
+On v0.4.1, call `add_help_command()` to enable built-in help.
+
+Registered help excludes hidden commands and commands with
 per-command checks from both the list and direct lookups, including alias lookups.
 A missing or excluded command gets the same `Unknown command.` response. Looking
 up a command never runs its checks or reads or consumes its cooldown. Global
@@ -143,8 +146,7 @@ its own mention policy if needed.
 
 ### Customize help
 
-`add_help_command("guide")` gives the default help command a different name.
-To customize it, subclass `HelpCommand` and pass a shared instance when registering.
+Subclass `HelpCommand` and configure a shared instance when constructing the bot.
 This formatter uses the default detail view and shortens the list:
 
 ```cpp
@@ -158,7 +160,7 @@ public:
     }
 };
 
-bot.add_help_command("guide", std::make_shared<ShortHelp>());
+Bot bot{BotOptions{.help = HelpOptions{"guide", std::make_shared<ShortHelp>()}}};
 ```
 
 `visible(context, command)` can narrow the available commands further.
@@ -171,8 +173,15 @@ paginates any text returned by a custom renderer.
 `on_error(Context, std::exception_ptr)` handles failures from help argument
 count validation or its hooks. The default rethrows for `Bot::on_command_error`.
 Command parsing and global checks use the normal command error path.
-Remove a registered provider with `remove_command(name)` before replacing it
-under the same name. An invocation already running retains its original provider.
+Existing `add_help_command()` calls replace the implicit default. A legacy
+`add_help_command("guide")` registers `guide` and removes the implicit `help`
+after successful registration. An existing command or alias named `help`
+can also take that slot, including when registered by a Cog. An explicitly
+registered help command, a renamed default, or help with a custom provider uses
+the usual duplicate-name checks. To replace one under the same name, remove it
+with `remove_command(name)` and add the new provider. An invocation already
+running retains its original provider.
+Rebuild consumers when updating to this API because the layout of `BotOptions` changed.
 The [offline class bot](../examples/class_bot.cpp) shows custom help alongside a Cog.
 
 ## Cog removal

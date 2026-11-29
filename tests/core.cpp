@@ -200,7 +200,7 @@ void cog_lifetime_and_inflight_removal() {
     bot.run();
     CHECK(destroyed);
     CHECK(weak.expired());
-    CHECK(bot.command_names().empty());
+    CHECK(bot.command_names() == std::vector<std::string>{"help"});
     CHECK(transport->sent().size() == 1);
 }
 
@@ -208,7 +208,7 @@ class DuplicateCog final : public Cog {
 public:
     std::vector<Command> commands() override {
         auto noop = [](Context) -> task<> { co_return; };
-        return {{"temporary", noop, {}}, {"existing", noop, {}}};
+        return {{"temporary", noop, {.aliases = {"help"}}}, {"existing", noop, {}}};
     }
 };
 
@@ -222,12 +222,13 @@ void registrations_are_validated_and_rolled_back() {
     throws<std::invalid_argument>([&] { bot.command("empty", {}); });
     throws<std::invalid_argument>([&] { bot.command("dup", noop, {.aliases = {"dup"}}); });
     throws<std::invalid_argument>([&] { bot.add_cog(std::make_shared<DuplicateCog>()); });
-    CHECK(bot.command_names() == (std::vector<std::string>{"existing"}));
+    CHECK(bot.command_names() == (std::vector<std::string>{"existing", "help"}));
+    CHECK(bot.get_command("help")->name == "help");
     CHECK(!bot.remove_command("temporary"));
     CHECK(!bot.remove_command("unused"));
     CHECK(bot.remove_command("alias"));
     CHECK(!bot.remove_command("alias2"));
-    CHECK(bot.command_names().empty());
+    CHECK(bot.command_names() == std::vector<std::string>{"help"});
     throws<std::invalid_argument>([&] { Bot invalid{transport, {.command_prefix = ""}}; });
     throws<std::invalid_argument>([] { Client invalid{nullptr}; });
 }

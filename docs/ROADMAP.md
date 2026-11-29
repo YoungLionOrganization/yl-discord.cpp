@@ -320,11 +320,12 @@ Existing slice/evidence: [src/commands.cpp](../src/commands.cpp), [docs/COMMANDS
 
 Unreleased prefix help progress is covered by the [provider API](../include/yl/discord/commands.hpp),
 the [class bot example](../examples/class_bot.cpp), and [command tests](../tests/commands.cpp)
-for visibility, cooldown isolation, Unicode pagination, errors and replacement
-during a suspended invocation.
+for default registration, disable/rename/custom-provider options, migration of
+legacy registrations, visibility, cooldown isolation, Unicode pagination, errors
+and replacement during a suspended invocation.
 
 - [x] **W07.1** — Design a HelpCommand/provider abstraction with replaceable rendering, sending, filtering and error hooks; avoid a fixed non-virtual text formatter as the only extension point.
-- [ ] **W07.2** — Provide automatic default registration in the chosen new Bot API with explicit disable, rename and replacement controls; migrate current opt-in add_help_command users without duplicate-registration breakage.
+- [x] **W07.2** — Provide automatic default registration in the chosen new Bot API with explicit disable, rename and replacement controls; migrate current opt-in add_help_command users without duplicate-registration breakage.
 - [ ] **W07.3** — Offer default/minimal formatters, generated signatures, argument descriptions, aliases, command groups and Cog categories.
 - [ ] **W07.4** — Support localization, custom embeds and safe text/embed pagination; allow applications to implement their own UI renderer after the component layer exists.
 - [x] **W07.5** — Define visibility/check/cooldown handling so help neither leaks private commands nor consumes command admission unexpectedly.

@@ -4,8 +4,11 @@ Versions follow [MAJOR.MINOR.PATCH](docs/VERSIONING.md).
 
 ## [Unreleased]
 
-- Add an opt-in prefix `HelpCommand` provider with customizable visibility,
+- Add a prefix `HelpCommand` provider with customizable visibility,
   rendering, delivery and error handling.
+- Register prefix help automatically on `Bot`. Configure its name or provider
+  with `BotOptions::help` or disable it with `std::nullopt`. Existing manual
+  registrations can take the place of the implicit default.
 - Exclude hidden and checked commands from registered prefix help, including
   direct alias lookups. Help discovery leaves command checks and cooldowns untouched.
 - Replace the broad roadmap with 35 workstreams, 215 scope tasks, dependencies

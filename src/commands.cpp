@@ -86,6 +86,7 @@ struct Bot::Entry {
     using Clock = std::chrono::steady_clock;
     using Key = std::pair<int, std::uint64_t>;
     std::map<Key, std::deque<Clock::time_point>> buckets;
+    bool implicit_help = false;
 
     CommandInfo info() const {
         return {command.name, command.options.aliases, command.options.description,
@@ -144,14 +145,21 @@ task<Message> Context::reply(MessageOptions options) const { return message.repl
 
 Bot::Bot(BotOptions options)
     : Client(ClientOptions{options.intents, options.connection}), prefix_(std::move(options.command_prefix)) {
-    if (prefix_.empty() || std::any_of(prefix_.begin(), prefix_.end(), space))
-        throw std::invalid_argument("Command prefix must be nonempty and contain no whitespace");
+    configure_commands(std::move(options.help));
 }
 Bot::Bot(std::shared_ptr<MessageTransport> transport, BotOptions options)
     : Client(std::move(transport), ClientOptions{options.intents, options.connection}), prefix_(std::move(options.command_prefix)) {
+    configure_commands(std::move(options.help));
+}
+
+void Bot::configure_commands(std::optional<HelpOptions> help) {
     if (prefix_.empty() || std::any_of(prefix_.begin(), prefix_.end(), space)) {
         throw std::invalid_argument("Command prefix must be nonempty and contain no whitespace");
     }
+    if (!help) return;
+    const bool implicit_help = help->name == "help" && !help->provider;
+    if (!help->provider) help->provider = std::make_shared<HelpCommand>();
+    register_help_command(std::move(help->name), std::move(help->provider), implicit_help);
 }
 
 Bot& Bot::command(std::string name, std::function<task<>(Context)> callback, CommandOptions options) {
@@ -159,7 +167,7 @@ Bot& Bot::command(std::string name, std::function<task<>(Context)> callback, Com
     return *this;
 }
 
-void Bot::register_command(Command command, std::shared_ptr<Cog> owner) {
+void Bot::register_command(Command command, std::shared_ptr<Cog> owner, bool implicit_help) {
     if (!command.callback) {
         throw std::invalid_argument("Command callback cannot be empty");
     }
@@ -178,16 +186,26 @@ void Bot::register_command(Command command, std::shared_ptr<Cog> owner) {
     std::vector<std::string> names{command.name};
     names.insert(names.end(), command.options.aliases.begin(), command.options.aliases.end());
     std::unordered_set<std::string> unique;
+    std::shared_ptr<Entry>* replaced_help = nullptr;
     for (const auto& name : names) {
         validate_name(name);
-        if (commands_.contains(name) || !unique.insert(name).second) {
+        const auto existing = commands_.find(name);
+        if (!unique.insert(name).second || (existing != commands_.end() && !existing->second->implicit_help)) {
             throw std::invalid_argument("Duplicate command or alias: " + name);
         }
+        if (existing != commands_.end()) replaced_help = &existing->second;
     }
-    auto entry = std::make_shared<Entry>(Entry{std::move(owner), std::move(command), {}});
-    for (auto& name : names) {
-        commands_.emplace(std::move(name), entry);
+    auto entry = std::make_shared<Entry>(Entry{std::move(owner), std::move(command), {}, implicit_help});
+    try {
+        for (auto& name : names) {
+            commands_.try_emplace(std::move(name), entry);
+        }
+    } catch (...) {
+        std::erase_if(commands_, [&](const auto& pair) { return pair.second == entry; });
+        throw;
     }
+    // Commit the replacement only after every new name was inserted. Rehash preserves references.
+    if (replaced_help) *replaced_help = std::move(entry);
 }
 
 bool Bot::remove_cog(const std::shared_ptr<Cog>& cog) {
@@ -297,10 +315,16 @@ Bot& Bot::add_help_command(std::string name) {
 
 Bot& Bot::add_help_command(std::string name, std::shared_ptr<HelpCommand> provider) {
     if (!provider) throw std::invalid_argument("Help provider cannot be null");
+    register_help_command(std::move(name), std::move(provider), false);
+    std::erase_if(commands_, [](const auto& pair) { return pair.second->implicit_help; });
+    return *this;
+}
+
+void Bot::register_help_command(std::string name, std::shared_ptr<HelpCommand> provider, bool implicit_help) {
     CommandOptions options;
     options.description = "Show available commands or help for one command";
     options.usage = "[command]";
-    return command(std::move(name), [this, provider = std::move(provider)](Context context) -> task<> {
+    auto callback = [this, provider = std::move(provider)](Context context) -> task<> {
         std::exception_ptr failure;
         try {
             if (context.args.size() > 1) throw TooManyArguments{};
@@ -310,7 +334,8 @@ Bot& Bot::add_help_command(std::string name, std::shared_ptr<HelpCommand> provid
             co_return;
         } catch (...) { failure = std::current_exception(); }
         co_await provider->on_error(std::move(context), failure);
-    }, std::move(options));
+    };
+    register_command(Command{std::move(name), std::move(callback), std::move(options)}, {}, implicit_help);
 }
 
 Bot& Bot::add_check(CommandCheck check) {

@@ -104,7 +104,9 @@ default forwards the original exception to Client's error handling.
 
 `get_command(name_or_alias)` returns an optional CommandInfo metadata snapshot;
 `help_text(name = {})` formats trusted application-side metadata.
-`add_help_command()` registers opt-in, paginated help.
+`BotOptions::help` defaults to `HelpOptions{}`, which registers paginated
+prefix help. Set it to `std::nullopt` to disable it or supply a name and provider.
+`add_help_command()` explicitly registers help and replaces the implicit default.
 `add_help_command(name, shared_ptr<HelpCommand>)` registers a custom provider
 with visibility, rendering, sending and error hooks.
 `reset_cooldown(name, context)` clears one bucket.
