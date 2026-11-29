@@ -84,6 +84,25 @@ struct CommandInfo {
     bool hidden = false;
 };
 
+/// @brief Owned snapshot of the commands available to a help invocation.
+struct HelpRequest {
+    std::string prefix;
+    bool single_command = false;
+    std::vector<CommandInfo> commands;
+};
+
+/// @brief Default prefix help with hooks for visibility, formatting, delivery and errors.
+class YL_DISCORD_EXPORT HelpCommand {
+public:
+    virtual ~HelpCommand() = default;
+    /// @brief Further restrict visibility after hidden and checked commands are excluded.
+    [[nodiscard]] virtual bool visible(const Context& context, const CommandInfo& command) const;
+    [[nodiscard]] virtual std::string render(const Context& context, const HelpRequest& request) const;
+    virtual task<> send(Context context, std::string text);
+    /// @brief Rethrows by default so Bot::on_command_error receives the failure.
+    virtual task<> on_error(Context context, std::exception_ptr error);
+};
+
 struct Command {
     std::string name;
     std::function<task<>(Context)> callback;
@@ -119,6 +138,7 @@ public:
     [[nodiscard]] std::optional<CommandInfo> get_command(std::string_view name) const;
     [[nodiscard]] std::string help_text(std::string_view command = {}) const;
     Bot& add_help_command(std::string name = "help");
+    Bot& add_help_command(std::string name, std::shared_ptr<HelpCommand> provider);
     Bot& add_check(CommandCheck check);
     void clear_checks();
     bool reset_cooldown(std::string_view command, const Context& context);
@@ -131,6 +151,7 @@ private:
     struct Entry;
     void register_command(Command command, std::shared_ptr<Cog> owner = {});
     task<> process_commands(Message message);
+    [[nodiscard]] HelpRequest make_help_request(std::string_view name, bool public_only) const;
     std::string prefix_;
     std::unordered_map<std::string, std::shared_ptr<Entry>> commands_;
     std::vector<std::shared_ptr<CommandCheck>> checks_;

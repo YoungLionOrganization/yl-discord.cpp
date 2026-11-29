@@ -191,10 +191,26 @@
         "W06"
       ],
       "evidence": [
+        "include/yl/discord/commands.hpp",
         "src/commands.cpp",
         "docs/COMMANDS.md",
-        "examples/command_bot.cpp"
+        "examples/command_bot.cpp",
+        "examples/class_bot.cpp",
+        "tests/commands.cpp"
       ],
+      "done_tasks": {
+        "W07.1": [
+          "include/yl/discord/commands.hpp",
+          "src/commands.cpp",
+          "examples/class_bot.cpp",
+          "tests/commands.cpp"
+        ],
+        "W07.5": [
+          "src/commands.cpp",
+          "docs/COMMANDS.md",
+          "tests/commands.cpp"
+        ]
+      },
       "scope": [
         "Design a HelpCommand/provider abstraction with replaceable rendering, sending, filtering and error hooks; avoid a fixed non-virtual text formatter as the only extension point.",
         "Provide automatic default registration in the chosen new Bot API with explicit disable, rename and replacement controls; migrate current opt-in add_help_command users without duplicate-registration breakage.",

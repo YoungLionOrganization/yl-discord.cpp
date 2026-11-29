@@ -2,8 +2,8 @@
 
 Canonical development plan for [YoungLionOrganization/yl-discord.cpp](https://github.com/YoungLionOrganization/yl-discord.cpp).
 Reviewed: **2026-11-06**. Shipped library baseline: **v0.4.1**; C++ API audit commit:
-`f224337e01bb201718aa72d15576e7de44253f0d`. This revision expands planning and verification, not the implemented
-Discord feature set. Unchecked items below are future work.
+`f224337e01bb201718aa72d15576e7de44253f0d`. Completed items below may include
+unreleased work. The version above identifies the published baseline.
 
 ## Goal and scope
 
@@ -117,8 +117,8 @@ flowchart TD
 
 Statuses are **partial** (a shipped subset exists), **planned** (not implemented)
 or **research** (access/scope decision required). They are not completion scores.
-All detailed task checkboxes start unchecked for the expanded scope, even where
-a smaller implementation already exists. Baseline evidence is listed separately.
+Checked tasks link to implementation and tests. Baseline evidence is listed
+separately from unreleased progress.
 
 | ID | Area | Status | Target/dependencies |
 | --- | --- | --- | --- |
@@ -318,11 +318,16 @@ Source coverage: see [W06 in the research register](roadmap/RESEARCH.md#w06).
 
 Existing slice/evidence: [src/commands.cpp](../src/commands.cpp), [docs/COMMANDS.md](../docs/COMMANDS.md), [examples/command_bot.cpp](../examples/command_bot.cpp).
 
-- [ ] **W07.1** — Design a HelpCommand/provider abstraction with replaceable rendering, sending, filtering and error hooks; avoid a fixed non-virtual text formatter as the only extension point.
+Unreleased prefix help progress is covered by the [provider API](../include/yl/discord/commands.hpp),
+the [class bot example](../examples/class_bot.cpp), and [command tests](../tests/commands.cpp)
+for visibility, cooldown isolation, Unicode pagination, errors and replacement
+during a suspended invocation.
+
+- [x] **W07.1** — Design a HelpCommand/provider abstraction with replaceable rendering, sending, filtering and error hooks; avoid a fixed non-virtual text formatter as the only extension point.
 - [ ] **W07.2** — Provide automatic default registration in the chosen new Bot API with explicit disable, rename and replacement controls; migrate current opt-in add_help_command users without duplicate-registration breakage.
 - [ ] **W07.3** — Offer default/minimal formatters, generated signatures, argument descriptions, aliases, command groups and Cog categories.
 - [ ] **W07.4** — Support localization, custom embeds and safe text/embed pagination; allow applications to implement their own UI renderer after the component layer exists.
-- [ ] **W07.5** — Define visibility/check/cooldown handling so help neither leaks private commands nor consumes command admission unexpectedly.
+- [x] **W07.5** — Define visibility/check/cooldown handling so help neither leaks private commands nor consumes command admission unexpectedly.
 - [ ] **W07.6** — Integrate prefix, hybrid, slash and context-menu discovery where registered, distinguishing remotely synchronized commands from local-only definitions.
 
 **Acceptance / failure tests:**

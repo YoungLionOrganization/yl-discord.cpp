@@ -289,6 +289,89 @@ void help_uses_metadata_and_paginates_utf8() {
     throws<std::invalid_argument>([&] { bot.add_help_command(); });
 }
 
+void help_hides_private_commands_without_using_admission() {
+    auto transport = std::make_shared<testing::MemoryTransport>();
+    RecordingBot bot{transport};
+    int checks = 0, calls = 0;
+    auto noop = [](Context) -> task<> { co_return; };
+    bot.command("secret", noop, {.aliases = {"hidden"}, .hidden = true});
+    bot.command("restricted", noop, {.aliases = {"private"}, .checks = {
+        [&](Context) -> task<bool> { ++checks; co_return true; }
+    }});
+    bot.command("limited", [&](Context) -> task<> { ++calls; co_return; },
+                {.aliases = {"public"}, .cooldown = Cooldown{1, 1h}});
+    bot.add_help_command();
+    bot.invoke(incoming("!help"));
+    const auto& listing = transport->sent().back().content;
+    CHECK(listing.find("!limited") != std::string::npos);
+    CHECK(listing.find("!secret") == std::string::npos);
+    CHECK(listing.find("!restricted") == std::string::npos);
+    for (const auto query : {"!help secret", "!help hidden", "!help restricted", "!help private", "!help missing"}) {
+        bot.invoke(incoming(query));
+        CHECK(transport->sent().back().content == "Unknown command.");
+    }
+    bot.invoke(incoming("!help public"));
+    CHECK(transport->sent().back().content == "!limited\nAliases: !public");
+    bot.invoke(incoming("!limited"));
+    CHECK(checks == 0 && calls == 1 && bot.errors.empty());
+    bot.invoke(incoming("!help limited"));
+    CHECK(transport->sent().back().content.starts_with("!limited"));
+    bot.invoke(incoming("!limited"));
+    bot.last_error<CommandOnCooldown>();
+}
+
+class CustomHelp final : public HelpCommand {
+public:
+    CustomHelp(Bot& bot, bool& resumed) : bot_(bot), resumed_(resumed) {}
+
+    bool visible(const Context& context, const CommandInfo& command) const override {
+        return command.name != "staff" || context.message.author.id == Snowflake{8};
+    }
+
+    std::string render(const Context&, const HelpRequest& request) const override {
+        std::string rendered = request.prefix;
+        for (const auto& command : request.commands) rendered += " " + command.name;
+        return rendered;
+    }
+
+    task<> send(Context context, std::string text) override {
+        CHECK(bot_.remove_command("guide"));
+        bot_.add_help_command("guide");
+        co_await sleep_for(1ms);
+        resumed_ = true;
+        co_await context.reply(std::move(text));
+    }
+
+    task<> on_error(Context context, std::exception_ptr error) override {
+        throws<TooManyArguments>([&] { std::rethrow_exception(error); });
+        co_await context.reply("One command at a time.");
+    }
+
+private:
+    Bot& bot_;
+    bool& resumed_;
+};
+
+void custom_help_survives_replacement_and_handles_errors() {
+    auto transport = std::make_shared<testing::MemoryTransport>();
+    RecordingBot bot{transport, {.command_prefix = "?"}};
+    auto noop = [](Context) -> task<> { co_return; };
+    bot.command("staff", noop);
+    bot.command("hello", noop);
+    throws<std::invalid_argument>([&] { bot.add_help_command("guide", {}); });
+    bool resumed = false;
+    auto help = std::make_shared<CustomHelp>(bot, resumed);
+    std::weak_ptr<CustomHelp> owner = help;
+    bot.add_help_command("guide", std::move(help));
+    bot.invoke(incoming("?guide too many"));
+    CHECK(transport->sent().back().content == "One command at a time." && bot.errors.empty());
+    bot.invoke(incoming("?guide"));
+    CHECK(resumed && owner.expired() && bot.errors.empty());
+    CHECK(transport->sent().back().content == "? guide hello");
+    bot.invoke(incoming("?guide staff"));
+    CHECK(transport->sent().back().content == "?staff");
+}
+
 class UnloadingCog : public Cog {
 public:
     UnloadingCog(Bot& bot, bool& destroyed) : bot_(bot), destroyed_(destroyed) {}
@@ -331,6 +414,8 @@ int main() {
         {"command error hook suspension and failure", command_error_hooks_can_await_and_fail_without_recursion},
         {"lookup and parser error identity", lookup_precedes_argument_parsing_and_preserves_error_identity},
         {"help metadata and UTF-8 pagination", help_uses_metadata_and_paginates_utf8},
+        {"help visibility and admission", help_hides_private_commands_without_using_admission},
+        {"custom help ownership and errors", custom_help_survives_replacement_and_handles_errors},
         {"Cog unload ownership", cog_unload_retains_inflight_captures}
     };
     int failures = 0;

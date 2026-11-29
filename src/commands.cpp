@@ -56,6 +56,28 @@ void validate_name(const std::string& name) {
     }
 }
 
+std::string format_help(const HelpRequest& request) {
+    if (request.single_command) {
+        if (request.commands.empty()) return "Unknown command.";
+        const auto& info = request.commands.front();
+        std::string result = request.prefix + info.name;
+        if (!info.usage.empty()) result += " " + info.usage;
+        if (!info.description.empty()) result += "\n" + info.description;
+        if (!info.aliases.empty()) {
+            result += "\nAliases:";
+            for (const auto& alias : info.aliases) result += " " + request.prefix + alias;
+        }
+        return result;
+    }
+    std::string result = "Commands:";
+    for (const auto& info : request.commands) {
+        result += "\n" + request.prefix + info.name;
+        if (!info.usage.empty()) result += " " + info.usage;
+        if (!info.description.empty()) result += " - " + info.description;
+    }
+    return result;
+}
+
 } // namespace
 
 struct Bot::Entry {
@@ -64,6 +86,11 @@ struct Bot::Entry {
     using Clock = std::chrono::steady_clock;
     using Key = std::pair<int, std::uint64_t>;
     std::map<Key, std::deque<Clock::time_point>> buckets;
+
+    CommandInfo info() const {
+        return {command.name, command.options.aliases, command.options.description,
+                command.options.usage, command.options.hidden};
+    }
 
     Key key(const Context& context) const {
         switch (command.options.cooldown->scope) {
@@ -209,55 +236,80 @@ std::vector<std::string> Bot::command_names() const {
 std::optional<CommandInfo> Bot::get_command(std::string_view name) const {
     auto found = commands_.find(std::string(name));
     if (found == commands_.end()) return std::nullopt;
-    const auto& command = found->second->command;
-    return CommandInfo{command.name, command.options.aliases, command.options.description,
-                       command.options.usage, command.options.hidden};
+    return found->second->info();
+}
+
+HelpRequest Bot::make_help_request(std::string_view name, bool public_only) const {
+    HelpRequest request{prefix_, !name.empty(), {}};
+    const auto append = [&](const Entry& entry) {
+        const auto& options = entry.command.options;
+        if (options.hidden && (public_only || !request.single_command)) return;
+        if (public_only && !options.checks.empty()) return;
+        request.commands.push_back(entry.info());
+    };
+    if (request.single_command) {
+        if (auto entry = commands_.find(std::string(name)); entry != commands_.end()) {
+            append(*entry->second);
+        }
+        return request;
+    }
+    for (const auto& [key, entry] : commands_) {
+        if (key == entry->command.name) append(*entry);
+    }
+    std::ranges::sort(request.commands, {}, &CommandInfo::name);
+    return request;
 }
 
 std::string Bot::help_text(std::string_view name) const {
-    if (!name.empty()) {
-        auto info = get_command(name);
-        if (!info) return "Unknown command.";
-        std::string result = prefix_ + info->name;
-        if (!info->usage.empty()) result += " " + info->usage;
-        if (!info->description.empty()) result += "\n" + info->description;
-        if (!info->aliases.empty()) {
-            result += "\nAliases:";
-            for (const auto& alias : info->aliases) result += " " + prefix_ + alias;
+    return format_help(make_help_request(name, false));
+}
+
+bool HelpCommand::visible(const Context&, const CommandInfo&) const { return true; }
+
+std::string HelpCommand::render(const Context&, const HelpRequest& request) const {
+    return format_help(request);
+}
+
+task<> HelpCommand::send(Context context, std::string text) {
+    std::size_t begin = 0;
+    while (begin < text.size()) {
+        // A byte budget is conservative for Discord's UTF-16 character limit.
+        auto end = (std::min)(begin + 1900, text.size());
+        if (end < text.size()) {
+            while (end > begin && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80) --end;
+            if (end == begin) end = (std::min)(begin + 1900, text.size());
+            const auto newline = text.rfind('\n', end - 1);
+            if (newline != std::string::npos && newline > begin) end = newline + 1;
         }
-        return result;
+        co_await context.send(text.substr(begin, end - begin));
+        begin = end;
     }
-    std::string result = "Commands:";
-    for (const auto& command : command_names()) {
-        const auto info = *get_command(command);
-        if (info.hidden) continue;
-        result += "\n" + prefix_ + info.name;
-        if (!info.usage.empty()) result += " " + info.usage;
-        if (!info.description.empty()) result += " - " + info.description;
-    }
-    return result;
+}
+
+task<> HelpCommand::on_error(Context, std::exception_ptr error) {
+    std::rethrow_exception(error);
+    co_return;
 }
 
 Bot& Bot::add_help_command(std::string name) {
+    return add_help_command(std::move(name), std::make_shared<HelpCommand>());
+}
+
+Bot& Bot::add_help_command(std::string name, std::shared_ptr<HelpCommand> provider) {
+    if (!provider) throw std::invalid_argument("Help provider cannot be null");
     CommandOptions options;
     options.description = "Show available commands or help for one command";
     options.usage = "[command]";
-    return command(std::move(name), [this](Context context) -> task<> {
-        if (context.args.size() > 1) throw TooManyArguments{};
-        const auto text = help_text(context.args.empty() ? std::string_view{} : context.args.front());
-        std::size_t begin = 0;
-        while (begin < text.size()) {
-            // A byte budget is conservative for Discord's UTF-16 character limit.
-            auto end = (std::min)(begin + 1900, text.size());
-            if (end < text.size()) {
-                while (end > begin && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80) --end;
-                if (end == begin) end = (std::min)(begin + 1900, text.size());
-                const auto newline = text.rfind('\n', end - 1);
-                if (newline != std::string::npos && newline > begin) end = newline + 1;
-            }
-            co_await context.send(text.substr(begin, end - begin));
-            begin = end;
-        }
+    return command(std::move(name), [this, provider = std::move(provider)](Context context) -> task<> {
+        std::exception_ptr failure;
+        try {
+            if (context.args.size() > 1) throw TooManyArguments{};
+            auto request = make_help_request(context.args.empty() ? std::string_view{} : context.args.front(), true);
+            std::erase_if(request.commands, [&](const auto& info) { return !provider->visible(context, info); });
+            co_await provider->send(context, provider->render(context, request));
+            co_return;
+        } catch (...) { failure = std::current_exception(); }
+        co_await provider->on_error(std::move(context), failure);
     }, std::move(options));
 }
 

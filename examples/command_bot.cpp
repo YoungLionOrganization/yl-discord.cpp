@@ -30,7 +30,7 @@ public:
         std::string message;
         try { std::rethrow_exception(error); }
         catch (const CommandOnCooldown&) { message = "Please wait before using that command again."; }
-        catch (const ArgumentError& failure) { message = std::string(failure.what()) + "\n" + help_text(context.command_name); }
+        catch (const ArgumentError& failure) { message = failure.what(); }
         catch (const CheckFailure&) { message = "This command is unavailable here."; }
         // Other errors still reach Client::on_error().
         if (message.empty()) co_await Bot::on_command_error(std::move(context), error);

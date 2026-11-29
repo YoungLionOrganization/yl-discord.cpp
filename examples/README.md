@@ -7,8 +7,8 @@ Build with the [project instructions](../docs/BUILDING.md).
   Message Content Intent. See [live setup](../docs/LIVE_BOTS.md).
 - [offline_bot.cpp](offline_bot.cpp): simulated async ping/echo, aliases, quoted
   arguments and a nonblocking timer. Makes no network calls.
-- [class_bot.cpp](class_bot.cpp): simulated Bot overrides, a class-state Cog and
-  error hook. Makes no network calls.
+- [class_bot.cpp](class_bot.cpp): simulated Bot overrides, a class-state Cog,
+  custom prefix help and an error hook. Makes no network calls.
 - [command_bot.cpp](command_bot.cpp): typed and optional arguments, cooldowns,
   local checks, help and an asynchronous command-error hook. Makes no network calls.
 - [wait_for_bot.cpp](wait_for_bot.cpp): predicate-based confirmation, deadlines
