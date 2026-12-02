@@ -13,6 +13,7 @@ option(YL_DISCORD_BUILD_TESTS "Build offline tests" ${PROJECT_IS_TOP_LEVEL})
 option(YL_DISCORD_BUILD_BENCHMARKS "Build the optional offline dispatch benchmark" OFF)
 option(YL_DISCORD_FETCH_ASIO "Download pinned Asio if it is not installed" ON)
 option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
+option(YL_DISCORD_NATIVE_PACKAGING "Prepare Linux runtime and development distro packages" OFF)
 
 find_package(Threads REQUIRED)
 find_package(CURL 7.86 REQUIRED)
@@ -68,14 +69,14 @@ endif()
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 install(TARGETS yl_discord EXPORT ylDiscordTargets
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} PATTERN "*.in" EXCLUDE)
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT development
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT runtime NAMELINK_COMPONENT development
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} COMPONENT development PATTERN "*.in" EXCLUDE)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/generated/yl/discord/version.hpp"
     "${CMAKE_CURRENT_BINARY_DIR}/generated/yl/discord/export.hpp"
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/yl/discord)
-install(EXPORT ylDiscordTargets NAMESPACE yl:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ylDiscord)
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/yl/discord COMPONENT development)
+install(EXPORT ylDiscordTargets NAMESPACE yl:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ylDiscord COMPONENT development)
 configure_package_config_file(cmake/ylDiscordConfig.cmake.in
     "${CMAKE_CURRENT_BINARY_DIR}/ylDiscordConfig.cmake"
     INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ylDiscord)
@@ -83,10 +84,10 @@ write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/ylDiscordConfigVer
     COMPATIBILITY SameMinorVersion)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/ylDiscordConfig.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/ylDiscordConfigVersion.cmake" cmake/ylDiscordAsio.cmake
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ylDiscord)
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ylDiscord COMPONENT development)
 install(FILES LICENSE COPYING NOTICE THIRD_PARTY.md
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/yl-discord.cpp)
-install(DIRECTORY third_party/licenses/ DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/yl-discord.cpp/third-party)
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/yl-discord.cpp COMPONENT runtime)
+install(DIRECTORY third_party/licenses/ DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/yl-discord.cpp/third-party COMPONENT runtime)
 if(WIN32)
     set(YL_DISCORD_PC_SYSTEM_LIBS "-lws2_32 -lmswsock")
     set(YL_DISCORD_PC_PLATFORM_DEFINES "-D_WIN32_WINNT=0x0A00")
@@ -97,7 +98,7 @@ file(RELATIVE_PATH YL_DISCORD_PC_PREFIX_RELATIVE
     "${CMAKE_INSTALL_FULL_LIBDIR}/pkgconfig" "${CMAKE_INSTALL_PREFIX}")
 configure_file(cmake/yl-discord.pc.in yl-discord.pc @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/yl-discord.pc"
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig COMPONENT development)
 if(MSVC)
     target_compile_options(yl_discord PRIVATE /W4 /permissive- /utf-8)
 else()
@@ -148,4 +149,8 @@ if(YL_DISCORD_BUILD_TESTS)
     add_test(NAME yl_discord_loopback COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/loopback.py $<TARGET_FILE:yl_discord_network_tests>)
     set_tests_properties(yl_discord_loopback PROPERTIES TIMEOUT 90)
+endif()
+
+if(YL_DISCORD_NATIVE_PACKAGING)
+    include(cmake/ylDiscordNativePackaging.cmake)
 endif()
