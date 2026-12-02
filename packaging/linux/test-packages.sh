@@ -8,7 +8,7 @@ case "$1:$PACKAGE_FORMAT" in
   build:DEB)
     apt-get update
     apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
-      dpkg-dev libasio-dev libcurl4-openssl-dev nlohmann-json3-dev
+      dpkg-dev file libasio-dev libcurl4-openssl-dev nlohmann-json3-dev
     ;;
   build:RPM)
     dnf install -y gcc-c++ cmake ninja-build pkgconf-pkg-config rpm-build asio-devel libcurl-devel json-devel
