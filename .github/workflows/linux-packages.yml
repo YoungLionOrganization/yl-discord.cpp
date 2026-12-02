@@ -1,0 +1,53 @@
+name: Native Linux SDK packages
+on:
+  pull_request:
+    paths:
+      - .github/workflows/linux-packages.yml
+      - CMakeLists.txt
+      - VERSION
+      - 'cmake/**'
+      - 'include/**'
+      - 'packaging/linux/**'
+      - 'src/**'
+      - 'test_package/**'
+      - 'tests/consumer/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    name: ${{ matrix.distribution }} ${{ matrix.architecture }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, distribution: 'debian:13', format: DEB, architecture: x86_64}
+          - {runner: ubuntu-24.04-arm, distribution: 'debian:13', format: DEB, architecture: aarch64}
+          - {runner: ubuntu-24.04, distribution: 'fedora:44', format: RPM, architecture: x86_64}
+          - {runner: ubuntu-24.04-arm, distribution: 'fedora:44', format: RPM, architecture: aarch64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      IMAGE: ${{ matrix.distribution }}
+      PACKAGE_FORMAT: ${{ matrix.format }}
+      NATIVE_ARCH: ${{ matrix.architecture }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build runtime and development packages
+        run: |
+          mkdir packages
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/packages:/out" \
+            -e PACKAGE_FORMAT -e NATIVE_ARCH "$IMAGE" bash /src/packaging/linux/test-packages.sh build
+      - name: Install packages and exercise both SDK consumers
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/packages:/out:ro" \
+            -e PACKAGE_FORMAT -e NATIVE_ARCH "$IMAGE" bash /src/packaging/linux/test-packages.sh test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdk-${{ matrix.format }}-${{ matrix.architecture }}
+          path: |
+            packages/*.deb
+            packages/*.rpm
+          if-no-files-found: error
