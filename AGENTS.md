@@ -30,3 +30,7 @@ Apply each practice within its scope. Follow the project's own release, compatib
 ## Security and evidence
 
 Use the YoungLion security review approach within authorized scope. Trace data across trust boundaries, check permissions, dependency provenance, logs and CI exposure. Use synthetic fixtures, redact sensitive data and report private findings privately. Separate verified impact from hypotheses. Record the affected path, conditions, minimal fix, regression check and remaining risk. Keep credentials and personal data out of examples.
+
+## Contributor checks
+
+Name the canonical workstream and update its scope, acceptance and evidence. Generic REST access cannot establish typed parity. Own event and Context values across coroutine suspension, guard Cog lifetimes and keep network I/O off the event-loop thread. Run scripts/check_release.py, scripts/audit_roadmap.py and unittest discovery. Exercise tests/consumer and Conan where packaging changes.
