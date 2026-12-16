@@ -145,3 +145,16 @@ expands event and message control; broader functionality follows the roadmap.
 
 Copyright (C) 2026 Cavanshirpro. **LGPL-3.0-or-later**. See [LICENSE](LICENSE),
 [COPYING](COPYING), [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY.md).
+
+### Native Linux SDK packages
+
+The native package workflow builds shared-library packages for Debian 13 and
+Fedora 44. It separates the versioned runtime library and license files from
+the headers, linker symlink, CMake exports, and pkg-config metadata. The
+development package depends on the matching runtime and the dependencies
+required by consumers.
+
+Enable this build with `-DYL_DISCORD_NATIVE_PACKAGING=ON`,
+`-DBUILD_SHARED_LIBS=ON`, and `-DCMAKE_INSTALL_PREFIX=/usr`, then run CPack
+for the target distribution. CI installs both packages in a separate distro
+container and exercises the same offline consumer through CMake and pkg-config.

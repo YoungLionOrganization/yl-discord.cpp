@@ -1,0 +1,35 @@
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT BUILD_SHARED_LIBS OR NOT CMAKE_INSTALL_PREFIX STREQUAL "/usr")
+    message(FATAL_ERROR "Native distro packaging requires Linux, BUILD_SHARED_LIBS=ON and CMAKE_INSTALL_PREFIX=/usr")
+endif()
+
+get_target_property(yl_discord_soname yl_discord SOVERSION)
+set(CPACK_GENERATOR "DEB;RPM")
+set(CPACK_PACKAGE_NAME "yl-discord")
+set(CPACK_PACKAGE_VENDOR "YoungLionOrganization")
+set(CPACK_PACKAGE_CONTACT "Cavanshirpro <cavanshirpro@gmail.com>")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/YoungLionOrganization/yl-discord.cpp")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${PROJECT_DESCRIPTION}")
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_COMPONENTS_ALL runtime development)
+
+set(CPACK_DEB_COMPONENT_INSTALL ON)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_NAME "libyl-discord${yl_discord_soname}")
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_SECTION libs)
+set(CPACK_DEBIAN_RUNTIME_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_DEVELOPMENT_PACKAGE_NAME "libyl-discord-dev")
+set(CPACK_DEBIAN_DEVELOPMENT_PACKAGE_SECTION libdevel)
+set(CPACK_DEBIAN_DEVELOPMENT_PACKAGE_DEPENDS
+    "${CPACK_DEBIAN_RUNTIME_PACKAGE_NAME} (= ${PROJECT_VERSION}), libasio-dev (>= 1:1.30.2), libcurl4-openssl-dev | libcurl4-gnutls-dev, nlohmann-json3-dev (>= 3.11)")
+
+set(CPACK_RPM_COMPONENT_INSTALL ON)
+set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+set(CPACK_RPM_PACKAGE_LICENSE "LGPL-3.0-or-later")
+set(CPACK_RPM_PACKAGE_RELEASE 1)
+set(CPACK_RPM_SPEC_MORE_DEFINE "%define _rpmformat 4")
+set(CPACK_RPM_RUNTIME_PACKAGE_NAME "yl-discord-libs")
+set(CPACK_RPM_DEVELOPMENT_PACKAGE_NAME "yl-discord-devel")
+set(CPACK_RPM_DEVELOPMENT_PACKAGE_REQUIRES
+    "${CPACK_RPM_RUNTIME_PACKAGE_NAME} = ${PROJECT_VERSION}-${CPACK_RPM_PACKAGE_RELEASE}, asio-devel >= 1.30.2, libcurl-devel, pkgconfig(nlohmann_json) >= 3.11")
+
+include(CPack)
